@@ -14,8 +14,8 @@ fn main() {
     let mut scene = scene::Scene::new();
     let width = 1024;
     let height = 768;
-    let target = vec3(0.75, 0.0, 0.0);
-    let camera_origin = vec3(0.75, 1.0, -5.0);
+    let target = vec3(1.5, 0.0, 0.0);
+    let camera_origin = vec3(1.5, 1.0, -7.0);
     let camera = camera::Camera::new(
         camera_origin,
         target,
@@ -81,11 +81,11 @@ fn main() {
         (0.72, -0.12), // flat base
     ];
     let mut emerald_vertices = Vec::new();
-    for (scale, y) in emerald_rings {
-        let half_width = 0.65 * scale;
+    for (scale, y) in emerald_rings { // scale is radius of ring
+        let half_width = 0.65 * scale;  
         let half_depth = 0.47 * scale;
-        let clip = 0.14 * scale;
-        let points = [
+        let clip = 0.14 * scale; // amount to clip corners of rectangle to make octagon
+        let points = [ 
             vec3(-half_width + clip, y, -half_depth),
             vec3(half_width - clip, y, -half_depth),
             vec3(half_width, y, -half_depth + clip),
@@ -94,8 +94,8 @@ fn main() {
             vec3(-half_width + clip, y, half_depth),
             vec3(-half_width, y, half_depth - clip),
             vec3(-half_width, y, -half_depth + clip),
-        ];
-        for point in points {
+        ]; // 8 points of octagon in clockwise order
+        for point in points { // add each point to the vertex list, offset by emerald_center_x
             emerald_vertices.push(point + vec3(emerald_center_x, 0.0, 0.0));
         }
     }
@@ -136,6 +136,89 @@ fn main() {
     let mut emerald = polymesh::PolyMesh::new(emerald_vertices, emerald_triangles);
     emerald.set_material(material::Material::new(vec3(0.1, 0.7, 0.25), 0.65, 40.0));
     scene.add(emerald);
+
+    const CABOCHON_SIDES: usize = 16;
+    const CABOCHON_RADIUS: f32 = 0.65;
+    const DOME_HEIGHT: f32 = 0.38;
+    const BASE_Y: f32 = 0.0;
+    let cabochon_center_x = 3.0;
+    let mut cabochon_vertices = vec![vec3(
+        cabochon_center_x,
+        BASE_Y + DOME_HEIGHT,
+        0.0,
+    )];
+    let mut dome_ring_bases = Vec::new();
+    for radius in [0.12, 0.24, 0.36, 0.48, 0.58, CABOCHON_RADIUS] {
+        let y = BASE_Y + DOME_HEIGHT * (1.0 - (radius / CABOCHON_RADIUS).powi(2)).sqrt();
+        let ring_base = cabochon_vertices.len() as u32;
+        dome_ring_bases.push(ring_base);
+        for i in 0..CABOCHON_SIDES {
+            let angle = std::f32::consts::TAU * i as f32 / CABOCHON_SIDES as f32;
+            cabochon_vertices.push(vec3(
+                cabochon_center_x + radius * angle.cos(),
+                y,
+                radius * angle.sin(),
+            ));
+        }
+    }
+
+    let mut cabochon_triangles = Vec::new();
+    for i in 0..CABOCHON_SIDES {
+        let next = (i + 1) % CABOCHON_SIDES;
+        cabochon_triangles.push([
+            0,
+            dome_ring_bases[0] + next as u32,
+            dome_ring_bases[0] + i as u32,
+        ]);
+    }
+    for pair in dome_ring_bases.windows(2) {
+        for i in 0..CABOCHON_SIDES {
+            let next = (i + 1) % CABOCHON_SIDES;
+            let top = pair[0] + i as u32;
+            let top_next = pair[0] + next as u32;
+            let bottom = pair[1] + i as u32;
+            let bottom_next = pair[1] + next as u32;
+            cabochon_triangles.push([top, top_next, bottom_next]);
+            cabochon_triangles.push([top, bottom_next, bottom]);
+        }
+    }
+
+    let dome_edge = dome_ring_bases[dome_ring_bases.len() - 1];
+    let base_ring = cabochon_vertices.len() as u32;
+    for i in 0..CABOCHON_SIDES {
+        let angle = std::f32::consts::TAU * i as f32 / CABOCHON_SIDES as f32;
+        cabochon_vertices.push(vec3(
+            cabochon_center_x + CABOCHON_RADIUS * angle.cos(),
+            BASE_Y - 0.12,
+            CABOCHON_RADIUS * angle.sin(),
+        ));
+    }
+
+    for i in 0..CABOCHON_SIDES {
+        let next = (i + 1) % CABOCHON_SIDES;
+        let top = dome_edge + i as u32;
+        let top_next = dome_edge + next as u32;
+        let bottom = base_ring + i as u32;
+        let bottom_next = base_ring + next as u32;
+        cabochon_triangles.push([top, top_next, bottom_next]);
+        cabochon_triangles.push([top, bottom_next, bottom]);
+    }
+
+    let bottom_center = cabochon_vertices.len() as u32;
+    cabochon_vertices.push(vec3(cabochon_center_x, BASE_Y - 0.12, 0.0));
+    for i in 0..CABOCHON_SIDES {
+        let next = (i + 1) % CABOCHON_SIDES;
+        cabochon_triangles.push([
+            bottom_center,
+            base_ring + i as u32,
+            base_ring + next as u32,
+        ]);
+    }
+
+    let mut cabochon = polymesh::PolyMesh::new(cabochon_vertices, cabochon_triangles);
+    cabochon.compute_vertex_normals();
+    cabochon.set_material(material::Material::new(vec3(0.8, 0.25, 0.15), 0.35, 24.0));
+    scene.add(cabochon);
 
     let film = render::render(&camera, &scene, width, height);
     let output_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/render.png");
