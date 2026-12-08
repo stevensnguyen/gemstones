@@ -7,8 +7,45 @@ pub struct Material {
     pub specular: f32,
     pub shininess: f32,
     pub emission: Vec3,
+    pub mirror: Vec3, // mirror coefficient (0 = not a mirror)
+    pub transparency: Vec3,  // transparency (0 = opaque)
+    pub ior: f32, // index of refraction (1.0 = air)
     diffuse_texture: Option<RgbImage>,
 }
+
+const GEMSTONE_EMERALD: Material = Material {
+    diffuse: Vec3::new(0.075, 0.612, 0.075),
+    specular: 0.9,
+    shininess: 100.0,
+    emission: Vec3::ZERO,
+    mirror: Vec3::ZERO,
+    transparency: Vec3::new(0.1, 0.1, 0.1),
+    ior: 1.57,
+    diffuse_texture: None,
+};
+
+const GEMSTONE_DIAMOND: Material = Material {
+    diffuse: Vec3::new(0.8, 0.8, 0.8),
+    specular: 1.0,
+    shininess: 200.0,
+    emission: Vec3::ZERO,
+    mirror: Vec3::ZERO,
+    transparency: Vec3::new(0.9, 0.9, 0.9),
+    ior: 2.42,
+    diffuse_texture: None,
+};
+
+const GEMSTONE_CARBOCHON: Material = Material {
+    diffuse: Vec3::new(0.8, 0.8, 0.8),
+    specular: 0.5,
+    shininess: 10.0,
+    emission: Vec3::ZERO,
+    mirror: Vec3::ZERO,
+    transparency: Vec3::new(0.1, 0.1, 0.1),
+    ior: 1.66,
+    diffuse_texture: None,
+};
+
 
 impl Material {
     pub fn new(diffuse: Vec3, specular: f32, shininess: f32) -> Material {
@@ -17,9 +54,33 @@ impl Material {
             specular,
             shininess,
             emission: Vec3::ZERO,
+            mirror: Vec3::ZERO,
+            transparency: Vec3::ZERO,
+            ior: 1.0,
             diffuse_texture: None,
         }
     }
+
+    pub fn refract(d: Vec3, n: Vec3, eta: f32) -> Option<Vec3> {
+        let cos_theta = -d.dot(n);
+        let k = 1.0 - eta * eta * (1.0 - cos_theta * cos_theta);
+        if k < 0.0 {
+            return None; // sin(phi) > 1
+        }
+        let tangent = eta * (d + cos_theta * n); // scaled tangent part
+        Some(tangent - k.sqrt() * n)
+    }
+
+    pub fn sclick(cos_theta: f32, n_t: f32) -> f32 {
+        let r0 = ((n_t - 1.0) / (n_t + 1.0)).powi(2);
+        r0 + (1.0 - r0) * (1.0 - cos_theta).powi(5)
+    }
+
+    pub fn fresnel_cos(d: Vec3, t: Vec3, n_f: Vec3, entering: bool) -> f32 {
+        if entering { -d.dot(n_f) } else { -t.dot(n_f) }
+    }
+
+    
 
     pub fn with_diffuse_texture(mut self, texture: RgbImage) -> Self {
         self.diffuse_texture = Some(texture);
