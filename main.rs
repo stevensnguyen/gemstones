@@ -12,6 +12,7 @@ mod sphere;
 mod polymesh;
 fn main() {
     let mut scene = scene::Scene::new();
+    const FLOOR_Y: f32 = -0.505;
     let width = 1024;
     let height = 768;
     let target = vec3(1.5, 0.0, 0.0);
@@ -41,7 +42,7 @@ fn main() {
     let table_center = vertices.len() as u32;
     vertices.push(vec3(0.0, rings[0].1, 0.0));
     let culet = vertices.len() as u32;
-    vertices.push(vec3(0.0, -0.5, 0.0));
+    vertices.push(vec3(0.0, FLOOR_Y, 0.0));
 
     let mut triangles = Vec::new();
     for i in 0..SIDES {
@@ -65,6 +66,21 @@ fn main() {
         triangles.push([culet, last_ring + i as u32, last_ring + next as u32]);
     }
 
+    let lay_angle = ((rings[1].1 - FLOOR_Y) / rings[1].0).atan();
+    let (sin_angle, cos_angle) = lay_angle.sin_cos();
+    for vertex in &mut vertices {
+        let p = *vertex;
+        *vertex = vec3(
+            cos_angle * p.x - sin_angle * p.y,
+            sin_angle * p.x + cos_angle * p.y,
+            p.z,
+        );
+    }
+    let min_y = vertices.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
+    for vertex in &mut vertices {
+        vertex.y += FLOOR_Y - min_y;
+    }
+
     let mut gemstone = polymesh::PolyMesh::new(vertices, triangles);
     gemstone.set_material(material::GEMSTONE_DIAMOND);
     scene.add(gemstone);
@@ -72,9 +88,9 @@ fn main() {
     const EMERALD_SIDES: usize = 8;
     let emerald_center_x = 1.5;
     let emerald_rings = [
-        (0.7, 0.34),  // table
-        (1.0, 0.12),  // girdle
-        (0.72, -0.12), // flat base
+        (0.7, -0.04), // table
+        (1.0, -0.26), // girdle
+        (0.72, -0.50), // flat base
     ];
     let mut emerald_vertices = Vec::new();
     for (scale, y) in emerald_rings { // scale is radius of ring
@@ -136,7 +152,7 @@ fn main() {
     const CABOCHON_SIDES: usize = 16;
     const CABOCHON_RADIUS: f32 = 0.65;
     const DOME_HEIGHT: f32 = 0.38;
-    const BASE_Y: f32 = 0.0;
+    const BASE_Y: f32 = -0.38;
     let cabochon_center_x = 3.0;
     let mut cabochon_vertices = vec![vec3(
         cabochon_center_x,
@@ -217,7 +233,7 @@ fn main() {
     scene.add(cabochon);
 
     scene.add(plane::Plane::new(
-        -0.5,
+        FLOOR_Y,
         Vec3::Y,
         material::Material::new(Vec3::splat(0.72), 0.1, 24.0),
     ));

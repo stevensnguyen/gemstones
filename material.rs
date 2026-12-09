@@ -19,7 +19,7 @@ pub const GEMSTONE_EMERALD: Material = Material {
     shininess: 100.0,
     emission: Vec3::ZERO,
     mirror: Vec3::ZERO,
-    transparency: Vec3::new(0.1, 0.1, 0.1),
+    transparency: Vec3::splat(0.9),
     ior: 1.57,
     diffuse_texture: None,
 };
@@ -41,7 +41,7 @@ pub const GEMSTONE_CARBOCHON: Material = Material {
     shininess: 10.0,
     emission: Vec3::ZERO,
     mirror: Vec3::ZERO,
-    transparency: Vec3::new(0.1, 0.1, 0.1),
+    transparency: Vec3::splat(0.9),
     ior: 1.66,
     diffuse_texture: None,
 };
