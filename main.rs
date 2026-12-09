@@ -66,11 +66,7 @@ fn main() {
     }
 
     let mut gemstone = polymesh::PolyMesh::new(vertices, triangles);
-    gemstone.set_material(material::Material::new(
-        vec3(0.1, 0.8, 0.9), // cyan color
-        0.7,                 // specular strength
-        48.0,                // shininess
-    ));
+    gemstone.set_material(material::GEMSTONE_DIAMOND);
     scene.add(gemstone);
 
     const EMERALD_SIDES: usize = 8;
@@ -134,7 +130,7 @@ fn main() {
     }
 
     let mut emerald = polymesh::PolyMesh::new(emerald_vertices, emerald_triangles);
-    emerald.set_material(material::Material::new(vec3(0.1, 0.7, 0.25), 0.65, 40.0));
+    emerald.set_material(material::GEMSTONE_EMERALD);
     scene.add(emerald);
 
     const CABOCHON_SIDES: usize = 16;
@@ -217,8 +213,14 @@ fn main() {
 
     let mut cabochon = polymesh::PolyMesh::new(cabochon_vertices, cabochon_triangles);
     cabochon.compute_vertex_normals();
-    cabochon.set_material(material::Material::new(vec3(0.8, 0.25, 0.15), 0.35, 24.0));
+    cabochon.set_material(material::GEMSTONE_CARBOCHON);
     scene.add(cabochon);
+
+    scene.add(plane::Plane::new(
+        -0.5,
+        Vec3::Y,
+        material::Material::new(Vec3::splat(0.72), 0.1, 24.0),
+    ));
 
     let film = render::render(&camera, &scene, width, height);
     let output_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/render.png");

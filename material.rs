@@ -13,7 +13,7 @@ pub struct Material {
     diffuse_texture: Option<RgbImage>,
 }
 
-const GEMSTONE_EMERALD: Material = Material {
+pub const GEMSTONE_EMERALD: Material = Material {
     diffuse: Vec3::new(0.075, 0.612, 0.075),
     specular: 0.9,
     shininess: 100.0,
@@ -24,7 +24,7 @@ const GEMSTONE_EMERALD: Material = Material {
     diffuse_texture: None,
 };
 
-const GEMSTONE_DIAMOND: Material = Material {
+pub const GEMSTONE_DIAMOND: Material = Material {
     diffuse: Vec3::new(0.8, 0.8, 0.8),
     specular: 1.0,
     shininess: 200.0,
@@ -35,7 +35,7 @@ const GEMSTONE_DIAMOND: Material = Material {
     diffuse_texture: None,
 };
 
-const GEMSTONE_CARBOCHON: Material = Material {
+pub const GEMSTONE_CARBOCHON: Material = Material {
     diffuse: Vec3::new(0.8, 0.8, 0.8),
     specular: 0.5,
     shininess: 10.0,
