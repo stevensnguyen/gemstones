@@ -31,6 +31,85 @@ impl Scene {
         result
     }
 
+    fn hit_material(
+        &self,
+        ray: &Ray,
+        t_min: f32,
+        t_max: f32,
+        material: &Material,
+    ) -> Option<HitRecord<'_>> {
+        let mut closest = t_max;
+        let mut result = None;
+
+        for object in &self.objects {
+            if let Some(hit) = object.hit(ray, t_min, closest) {
+                if hit
+                    .material
+                    .is_some_and(|hit_material| std::ptr::eq(hit_material, material))
+                {
+                    closest = hit.t;
+                    result = Some(hit);
+                }
+            }
+        }
+        result
+    }
+
+    pub fn shadow_transmittance(&self, ray: &Ray, max_distance: f32) -> Vec3 {
+        const EPS: f32 = 0.001;
+        const MAX_HITS: usize = 64;
+
+        let direction = ray.direction().normalize();
+        let mut origin = ray.origin();
+        let mut remaining = max_distance;
+        let mut transmittance = Vec3::ONE;
+
+        for _ in 0..MAX_HITS {
+            if remaining <= EPS {
+                return transmittance;
+            }
+
+            let shadow_ray = Ray::new(origin, direction);
+            let Some(hit) = self.hit(&shadow_ray, EPS, remaining) else {
+                return transmittance;
+            };
+            let Some(material) = hit.material else {
+                return Vec3::ZERO;
+            };
+            if material.transparency.max_element() <= 0.0 {
+                return Vec3::ZERO;
+            }
+
+            if hit.front_face {
+                let inside_ray = Ray::new(hit.point + EPS * direction, direction);
+                let exit_hit = self.hit_material(&inside_ray, EPS, f32::INFINITY, material);
+                transmittance *= material.transparency;
+
+                if let Some(exit_hit) = exit_hit {
+                    let inside_distance = (exit_hit.point - hit.point).length();
+                    let distance_to_exit = hit.t + inside_distance;
+                    if distance_to_exit >= remaining {
+                        return transmittance
+                            * material.beer_lambert((remaining - hit.t).max(0.0));
+                    }
+
+                    transmittance *= material.beer_lambert(inside_distance);
+                    remaining -= distance_to_exit + EPS;
+                    origin = exit_hit.point + EPS * direction;
+                } else {
+                    remaining -= hit.t + EPS;
+                    origin = hit.point + EPS * direction;
+                }
+            } else {
+                transmittance *= material.beer_lambert(hit.t);
+                remaining -= hit.t + EPS;
+                origin = hit.point + EPS * direction;
+            }
+        }
+
+        Vec3::ZERO
+    }
+
     pub fn color(&self, ray: &Ray, depth: u32, lights: &[Vec3]) -> Vec3 {
         const EPS: f32 = 0.001;
         const MAX_DEPTH: u32 = 16;
@@ -62,9 +141,18 @@ impl Scene {
                     let cos_theta = Material::fresnel_cos(d, t, n_f, entering);
                     let reflectance = Material::sclick(cos_theta, m.ior);
                     color += m.transparency * reflectance * reflected;
+                    let refracted_ray = Ray::new(p + EPS * t, t);
+                    let attenuation = if entering {
+                        self.hit_material(&refracted_ray, EPS, f32::INFINITY, m)
+                            .map(|exit_hit| m.beer_lambert((exit_hit.point - p).length()))
+                            .unwrap_or(Vec3::ONE)
+                    } else {
+                        Vec3::ONE
+                    };
                     color += m.transparency
                         * (1.0 - reflectance)
-                        * self.color(&Ray::new(p + EPS * t, t), depth + 1, lights);
+                        * attenuation
+                        * self.color(&refracted_ray, depth + 1, lights);
                 }
             }
         }

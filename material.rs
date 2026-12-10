@@ -3,13 +3,14 @@ use glam::{Vec2, Vec3};
 use image::RgbImage;
 
 pub struct Material {
-    pub diffuse: Vec3,
-    pub specular: f32,
-    pub shininess: f32,
-    pub emission: Vec3,
+    pub diffuse: Vec3, // diffuse color (0 = black, 1 = white)
+    pub specular: f32, // specular coefficient (0 = not shiny, 1 = very shiny)
+    pub shininess: f32, // phong exponent (higher = smaller specular highlight)
+    pub emission: Vec3, // emission color (0 = no emission, 1 = full emission)
     pub mirror: Vec3, // mirror coefficient (0 = not a mirror)
     pub transparency: Vec3,  // transparency (0 = opaque)
     pub ior: f32, // index of refraction (1.0 = air)
+    pub absorption: Vec3, // natural-log absorption coefficient per scene unit
     diffuse_texture: Option<RgbImage>,
 }
 
@@ -21,6 +22,7 @@ pub const GEMSTONE_EMERALD: Material = Material {
     mirror: Vec3::ZERO,
     transparency: Vec3::splat(0.9),
     ior: 1.57,
+    absorption: Vec3::new(1.3863, 0.2231, 0.6931), // Example T=(0.25, 0.8, 0.5) over one scene unit
     diffuse_texture: None,
 };
 
@@ -32,6 +34,7 @@ pub const GEMSTONE_DIAMOND: Material = Material {
     mirror: Vec3::ZERO,
     transparency: Vec3::new(0.9, 0.9, 0.9),
     ior: 2.42,
+    absorption: Vec3::splat(0.01), // Near-clear starting value; calibrate from measured transmittance
     diffuse_texture: None,
 };
 
@@ -43,6 +46,7 @@ pub const GEMSTONE_CARBOCHON: Material = Material {
     mirror: Vec3::ZERO,
     transparency: Vec3::splat(0.9),
     ior: 1.66,
+    absorption: Vec3::ZERO, // Cabochon is a cut, so no mineral-specific absorption is assumed
     diffuse_texture: None,
 };
 
@@ -57,8 +61,17 @@ impl Material {
             mirror: Vec3::ZERO,
             transparency: Vec3::ZERO,
             ior: 1.0,
+            absorption: Vec3::ZERO,
             diffuse_texture: None,
         }
+    }
+
+    pub fn beer_lambert(&self, distance: f32) -> Vec3 {
+        Vec3::new(
+            (-self.absorption.x * distance).exp(),
+            (-self.absorption.y * distance).exp(),
+            (-self.absorption.z * distance).exp(),
+        )
     }
 
     pub fn refract(d: Vec3, n: Vec3, eta: f32) -> Option<Vec3> {
@@ -122,18 +135,17 @@ impl Material {
             let k = albedo; // material k subscript d
             let v = -viewing_ray.direction().normalize(); // unit vector from p toward the eye
             let l = (light - p).normalize(); // unit vector l from p toward the light
-            let to_light = light - p; // vector from p to light
+
             let t_light = (light - p).length(); // distance to light
-            let shadow_ray = Ray::new(p, to_light / t_light);
-            let in_shadow = scene.hit(&shadow_ray, 0.001, t_light).is_some(); // bool, not a hit, epsilon is .001
+            let shadow_ray = Ray::new(p + 0.001 * l, l);
+            let shadow_transmittance =
+                scene.shadow_transmittance(&shadow_ray, (t_light - 0.001).max(0.0));
             let h = (v + l).normalize_or_zero(); // half vector between l and v
             let clamp_nl = n.dot(l).max(0.0); // clamps max(0, n dot l)
-            let diffuse = k * 1.0 * clamp_nl; // k subscript d * I * max(0, n dot l);;
+            let diffuse = k * 0.7 * clamp_nl; // k subscript d * I * max(0, n dot l);;
             let clamp_nh = n.dot(h).max(0.0); // clamps max(0, n dot h)
-            let specular = self.specular * 1.0 * clamp_nh.powf(self.shininess); // k subscript s * I * max(0, n dot h)^shininess
-            if !in_shadow {
-                visible += diffuse + specular
-            }; // shadow test, skips if in_shadow is true
+            let specular = self.specular * 0.7 * clamp_nh.powf(self.shininess); // k subscript s * I * max(0, n dot h)^shininess
+            visible += shadow_transmittance * (diffuse + Vec3::splat(specular));
             let color = ambient + visible; // L = ambient + diffuse + specular or ambient + 0 if in shadow
         }
         (ambient + visible + self.emission).clamp(Vec3::ZERO, Vec3::ONE)
