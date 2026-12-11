@@ -71,20 +71,20 @@ impl Material {
         }
     }
 
-    pub fn beer_lambert(&self, distance: f32) -> Vec3 {
+    pub fn beer_lambert(&self, distance: f32) -> Vec3 { // returns the transmittance of light through a material over a given distance, using the Beer-Lambert law      
         Vec3::new(
             (-self.absorption.x * distance).exp(),
             (-self.absorption.y * distance).exp(),
             (-self.absorption.z * distance).exp(),
         )
     }
-
-    pub fn ior_rgb(&self) -> Vec3 {
+    
+    pub fn ior_rgb(&self) -> Vec3 { // returns the index of refraction for red, green, and blue light, accounting for dispersion
         Vec3::new(self.ior - self.dispersion, self.ior, self.ior + self.dispersion)
     }
 
-    pub fn refract(d: Vec3, n: Vec3, eta: f32) -> Option<Vec3> {
-        let cos_theta = -d.dot(n);
+    pub fn refract(d: Vec3, n: Vec3, eta: f32) -> Option<Vec3> { // returns the refracted ray direction, or None if total internal reflection occurs
+        let cos_theta = -d.dot(n); 
         let k = 1.0 - eta * eta * (1.0 - cos_theta * cos_theta);
         if k < 0.0 {
             return None; // sin(phi) > 1
@@ -93,16 +93,14 @@ impl Material {
         Some(tangent - k.sqrt() * n)
     }
 
-    pub fn sclick(cos_theta: f32, n_t: f32) -> f32 {
+    pub fn sclick(cos_theta: f32, n_t: f32) -> f32 { 
         let r0 = ((n_t - 1.0) / (n_t + 1.0)).powi(2);
         r0 + (1.0 - r0) * (1.0 - cos_theta).powi(5)
     }
 
-    pub fn fresnel_cos(d: Vec3, t: Vec3, n_f: Vec3, entering: bool) -> f32 {
-        if entering { -d.dot(n_f) } else { -t.dot(n_f) }
+    pub fn fresnel_cos(d: Vec3, n_f: Vec3) -> f32 {
+        -d.dot(n_f)
     }
-
-    
 
     pub fn with_diffuse_texture(mut self, texture: RgbImage) -> Self {
         self.diffuse_texture = Some(texture);
@@ -162,3 +160,5 @@ impl Material {
         (ambient + visible + self.emission).clamp(Vec3::ZERO, Vec3::ONE)
     }
 }
+
+

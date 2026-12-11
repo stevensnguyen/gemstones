@@ -25,7 +25,8 @@ fn main() {
         width as f32 / height as f32,
     );
     const SIDES: usize = 16;
-    let rings = [
+    let rings = [ // each tuple is (radius, y) of a ring of vertices
+        (0.0, 0.45),   // table center
         (0.45, 0.38),  // flat table edge
         (0.65, 0.18),  // girdle
         (0.40, -0.08), // upper pavilion
@@ -43,7 +44,7 @@ fn main() {
     vertices.push(vec3(0.0, rings[0].1, 0.0));
     let culet = vertices.len() as u32;
     vertices.push(vec3(0.0, FLOOR_Y, 0.0));
-
+    
     let mut triangles = Vec::new();
     for i in 0..SIDES {
         let next = (i + 1) % SIDES;

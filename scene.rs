@@ -31,7 +31,7 @@ impl Scene {
         result
     }
 
-    fn hit_material(
+    fn hit_material( // Finds the closest hit with a specific material
         &self,
         ray: &Ray,
         t_min: f32,
@@ -54,7 +54,7 @@ impl Scene {
         }
         result
     }
-
+    // Computes the transmittance of light along a ray, accounting for absorption and transparency of materials in the scene.
     pub fn shadow_transmittance(&self, ray: &Ray, max_distance: f32) -> Vec3 {
         const EPS: f32 = 0.001;
         const MAX_HITS: usize = 64;
@@ -64,12 +64,12 @@ impl Scene {
         let mut remaining = max_distance;
         let mut transmittance = Vec3::ONE;
 
-        for _ in 0..MAX_HITS {
+        for _ in 0..MAX_HITS { // keeps bouncing the ray through transparent materials until it either exits the scene or reaches the maximum number of hits
             if remaining <= EPS {
                 return transmittance;
             }
 
-            let shadow_ray = Ray::new(origin, direction);
+            let shadow_ray = Ray::new(origin, direction); 
             let Some(hit) = self.hit(&shadow_ray, EPS, remaining) else {
                 return transmittance;
             };
@@ -109,7 +109,7 @@ impl Scene {
 
         Vec3::ZERO
     }
-
+    // Computes the color seen along a ray, accounting for lighting, reflections, and refractions in the scene.
     pub fn color(&self, ray: &Ray, depth: u32, lights: &[Vec3]) -> Vec3 {
         const EPS: f32 = 0.001;
         const MAX_DEPTH: u32 = 16;
@@ -147,7 +147,7 @@ impl Scene {
                     match Material::refract(d, n_f, eta) {
                         None => color[channel] += m.transparency[channel] * reflected,
                         Some(t) => {
-                            let cos_theta = Material::fresnel_cos(d, t, n_f, entering);
+                            let cos_theta = Material::fresnel_cos(d, n_f);
                             let reflectance = Material::sclick(cos_theta, ior);
                             color[channel] +=
                                 m.transparency[channel] * reflectance * reflected;
@@ -174,13 +174,13 @@ impl Scene {
                         }
                     }
                 }
-            } else {
+            } else { // no dispersion 
                 let eta = if entering { 1.0 / m.ior } else { m.ior };
                 let reflected = self.color(&Ray::new(p + EPS * r, r), depth + 1, lights);
                 match Material::refract(d, n_f, eta) {
                     None => color += m.transparency * reflected,
                     Some(t) => {
-                        let cos_theta = Material::fresnel_cos(d, t, n_f, entering);
+                        let cos_theta = Material::fresnel_cos(d, n_f);
                         let reflectance = Material::sclick(cos_theta, m.ior);
                         color += m.transparency * reflectance * reflected;
                         let refracted_ray = Ray::new(p + EPS * t, t);
@@ -188,7 +188,7 @@ impl Scene {
                             self.hit_material(&refracted_ray, EPS, f32::INFINITY, m)
                                 .map(|exit_hit| m.beer_lambert((exit_hit.point - p).length()))
                                 .unwrap_or(Vec3::ONE)
-                        } else {
+                        } else { // exiting the material, no further absorption
                             Vec3::ONE
                         };
                         color += m.transparency
@@ -247,7 +247,7 @@ impl Scene {
             match Material::refract(d, n, eta) {
                 None => color += m.transparency[channel] * reflected_color,
                 Some(t) => {
-                    let cos_theta = Material::fresnel_cos(d, t, n, entering);
+                    let cos_theta = Material::fresnel_cos(d, n);
                     let reflectance = Material::sclick(cos_theta, ior);
                     color += m.transparency[channel] * reflectance * reflected_color;
                     let refracted_ray = Ray::new(p + EPS * t, t);
