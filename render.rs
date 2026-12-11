@@ -10,6 +10,7 @@ pub fn render(camera: &Camera, scene: &Scene, width: u32, height: u32) -> Film {
         Vec3::new(4.5, 3.5, -3.5),
         Vec3::new(3.5, 3.5, -2.5),
         Vec3::new(4.5, 3.5, -2.5),
+        Vec3::new(-3.5, 3.5, -3.0),
     ];
     for y in 0..height {
         for x in 0..width {

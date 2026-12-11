@@ -16,7 +16,7 @@ fn main() {
     let width = 1024;
     let height = 768;
     let target = vec3(1.5, 0.0, 0.0);
-    let camera_origin = vec3(1.5, 1.0, -5.0);
+    let camera_origin = vec3(1.5, 1.0, -4.8);
     let camera = camera::Camera::new(
         camera_origin,
         target,
@@ -39,7 +39,7 @@ fn main() {
         }
     }
 
-    let table_center = vertices.len() as u32;
+    let table_center = vertices.len() as u32; 
     vertices.push(vec3(0.0, rings[0].1, 0.0));
     let culet = vertices.len() as u32;
     vertices.push(vec3(0.0, FLOOR_Y, 0.0));

@@ -117,15 +117,7 @@ impl Scene {
             return Vec3::ZERO;
         }
         let Some(hit) = self.hit(ray, EPS, f32::INFINITY) else {
-            let direction = ray.direction().normalize();
-            let horizon = Vec3::splat(0.72);
-            let sky = Vec3::splat(0.025);
-            let ground = Vec3::splat(0.08);
-            return if direction.y >= 0.0 {
-                horizon.lerp(sky, direction.y.clamp(0.0, 1.0))
-            } else {
-                horizon.lerp(ground, -direction.y.clamp(-1.0, 0.0))
-            };
+            return Vec3::ZERO;
         };
         let (p, n, d) = (hit.point, hit.normal, ray.direction().normalize());
         let Some(m) = hit.material else {
@@ -140,27 +132,138 @@ impl Scene {
         if m.transparency.max_element() > 0.0 {
             let entering = hit.front_face;
             let n_f = n;
-            let eta = if entering { 1.0 / m.ior } else { m.ior };
             let r = (d - 2.0 * d.dot(n_f) * n_f).normalize();
-            let reflected = self.color(&Ray::new(p + EPS * r, r), depth + 1, lights);
-            match Material::refract(d, n_f, eta) {
-                None => color += m.transparency * reflected,
+            if m.dispersion > 0.0 {
+                let iors = m.ior_rgb();
+                for channel in 0..3 {
+                    let ior = iors[channel];
+                    let eta = if entering { 1.0 / ior } else { ior };
+                    let reflected = self.color_channel(
+                        &Ray::new(p + EPS * r, r),
+                        depth + 1,
+                        lights,
+                        channel,
+                    );
+                    match Material::refract(d, n_f, eta) {
+                        None => color[channel] += m.transparency[channel] * reflected,
+                        Some(t) => {
+                            let cos_theta = Material::fresnel_cos(d, t, n_f, entering);
+                            let reflectance = Material::sclick(cos_theta, ior);
+                            color[channel] +=
+                                m.transparency[channel] * reflectance * reflected;
+                            let refracted_ray = Ray::new(p + EPS * t, t);
+                            let attenuation = if entering {
+                                self.hit_material(&refracted_ray, EPS, f32::INFINITY, m)
+                                    .map(|exit_hit| {
+                                        m.beer_lambert((exit_hit.point - p).length())[channel]
+                                    })
+                                    .unwrap_or(1.0)
+                            } else {
+                                1.0
+                            };
+                            let transmitted = self.color_channel(
+                                &refracted_ray,
+                                depth + 1,
+                                lights,
+                                channel,
+                            );
+                            color[channel] += m.transparency[channel]
+                                * (1.0 - reflectance)
+                                * attenuation
+                                * transmitted;
+                        }
+                    }
+                }
+            } else {
+                let eta = if entering { 1.0 / m.ior } else { m.ior };
+                let reflected = self.color(&Ray::new(p + EPS * r, r), depth + 1, lights);
+                match Material::refract(d, n_f, eta) {
+                    None => color += m.transparency * reflected,
+                    Some(t) => {
+                        let cos_theta = Material::fresnel_cos(d, t, n_f, entering);
+                        let reflectance = Material::sclick(cos_theta, m.ior);
+                        color += m.transparency * reflectance * reflected;
+                        let refracted_ray = Ray::new(p + EPS * t, t);
+                        let attenuation = if entering {
+                            self.hit_material(&refracted_ray, EPS, f32::INFINITY, m)
+                                .map(|exit_hit| m.beer_lambert((exit_hit.point - p).length()))
+                                .unwrap_or(Vec3::ONE)
+                        } else {
+                            Vec3::ONE
+                        };
+                        color += m.transparency
+                            * (1.0 - reflectance)
+                            * attenuation
+                            * self.color(&refracted_ray, depth + 1, lights);
+                    }
+                }
+            }
+        }
+        color
+    }
+
+    fn color_channel(
+        &self,
+        ray: &Ray,
+        depth: u32,
+        lights: &[Vec3],
+        channel: usize,
+    ) -> f32 {
+        const EPS: f32 = 0.001;
+        const MAX_DEPTH: u32 = 16;
+        if depth > MAX_DEPTH {
+            return 0.0;
+        }
+        let Some(hit) = self.hit(ray, EPS, f32::INFINITY) else {
+            return 0.0;
+        };
+        let (p, n, d) = (hit.point, hit.normal, ray.direction().normalize());
+        let Some(m) = hit.material else {
+            return (n * 0.5 + Vec3::splat(0.5))[channel];
+        };
+
+        let mut color = m.shade_pixel(&hit, ray, lights, self)[channel];
+        if m.mirror.max_element() > 0.0 {
+            let reflected = (d - 2.0 * d.dot(n) * n).normalize();
+            color += m.mirror[channel]
+                * self.color_channel(
+                    &Ray::new(p + EPS * reflected, reflected),
+                    depth + 1,
+                    lights,
+                    channel,
+                );
+        }
+        if m.transparency.max_element() > 0.0 {
+            let entering = hit.front_face;
+            let ior = m.ior_rgb()[channel];
+            let eta = if entering { 1.0 / ior } else { ior };
+            let reflected = (d - 2.0 * d.dot(n) * n).normalize();
+            let reflected_color = self.color_channel(
+                &Ray::new(p + EPS * reflected, reflected),
+                depth + 1,
+                lights,
+                channel,
+            );
+            match Material::refract(d, n, eta) {
+                None => color += m.transparency[channel] * reflected_color,
                 Some(t) => {
-                    let cos_theta = Material::fresnel_cos(d, t, n_f, entering);
-                    let reflectance = Material::sclick(cos_theta, m.ior);
-                    color += m.transparency * reflectance * reflected;
+                    let cos_theta = Material::fresnel_cos(d, t, n, entering);
+                    let reflectance = Material::sclick(cos_theta, ior);
+                    color += m.transparency[channel] * reflectance * reflected_color;
                     let refracted_ray = Ray::new(p + EPS * t, t);
                     let attenuation = if entering {
                         self.hit_material(&refracted_ray, EPS, f32::INFINITY, m)
-                            .map(|exit_hit| m.beer_lambert((exit_hit.point - p).length()))
-                            .unwrap_or(Vec3::ONE)
+                            .map(|exit_hit| {
+                                m.beer_lambert((exit_hit.point - p).length())[channel]
+                            })
+                            .unwrap_or(1.0)
                     } else {
-                        Vec3::ONE
+                        1.0
                     };
-                    color += m.transparency
+                    color += m.transparency[channel]
                         * (1.0 - reflectance)
                         * attenuation
-                        * self.color(&refracted_ray, depth + 1, lights);
+                        * self.color_channel(&refracted_ray, depth + 1, lights, channel);
                 }
             }
         }
