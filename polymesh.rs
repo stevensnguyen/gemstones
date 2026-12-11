@@ -9,6 +9,7 @@ pub struct PolyMesh {
     triangles: Vec<[u32; 3]>, // index table: three vertex indices per face
     normals: Vec<Vec3>,       // optional: one per vertex (same length as vertices)
     material: Option<Material>,
+    bounds: Option<(Vec3, Vec3)>,
 }
 
 impl Default for PolyMesh { //
@@ -17,7 +18,8 @@ impl Default for PolyMesh { //
             vertices: Vec::new(),
             triangles: Vec::new(),
             normals: Vec::new(),
-            material: None
+            material: None,
+            bounds: None,
         }
     }
 }
@@ -28,12 +30,54 @@ impl PolyMesh {
     }
 
     pub fn new(vertices: Vec<Vec3>, triangles: Vec<[u32; 3]>) -> Self {
+        let bounds = Self::bounds_for_vertices(&vertices);
         Self {
             vertices,
             triangles,
             normals: Vec::new(),
             material: None,
+            bounds,
         }
+    }
+
+    fn bounds_for_vertices(vertices: &[Vec3]) -> Option<(Vec3, Vec3)> {
+        let first = *vertices.first()?;
+        Some(vertices.iter().skip(1).fold((first, first), |(min, max), vertex| {
+            (min.min(*vertex), max.max(*vertex))
+        }))
+    }
+
+    fn intersects_bounds(&self, ray: &Ray, t_min: f32, t_max: f32) -> bool {
+        let Some((bounds_min, bounds_max)) = self.bounds else {
+            return false;
+        };
+        let origin = ray.origin();
+        let direction = ray.direction();
+        let mut near = t_min;
+        let mut far = t_max;
+
+        for axis in 0..3 {
+            if direction[axis].abs() < 1e-8 {
+                if origin[axis] < bounds_min[axis] || origin[axis] > bounds_max[axis] {
+                    return false;
+                }
+                continue;
+            }
+
+            let inverse_direction = 1.0 / direction[axis];
+            let mut first = (bounds_min[axis] - origin[axis]) * inverse_direction;
+            let mut second = (bounds_max[axis] - origin[axis]) * inverse_direction;
+            if first > second {
+                std::mem::swap(&mut first, &mut second);
+            }
+            near = near.max(first);
+            far = far.min(second);
+            if far < near {
+                return false;
+            }
+        }
+
+        true
     }
 
     fn corners(&self, t: usize) -> [Vec3; 3] { // returns the three vertex positions of triangle t
@@ -99,6 +143,10 @@ fn hit_triangle(a: Vec3, b: Vec3, c: Vec3, e: Vec3, d: Vec3, t_min: f32, t_max: 
 
 impl Hittable for PolyMesh { // returns the nearest intersection of the ray with any triangle in the mesh, if any
     fn hit<'a>(&'a self, ray: &Ray, t_min: f32, t_max: f32) -> Option<HitRecord<'a>> {
+        if !self.intersects_bounds(ray, t_min, t_max) {
+            return None;
+        }
+
         let e = ray.origin();
         let d = ray.direction();
         let mut best = None;
@@ -143,6 +191,7 @@ pub fn load_obj(text: &str) -> PolyMesh { // loads an obj file then triangulates
             _ => {} // vt, vn, #, g, usemtl ... ignored for now
         }
     }
+    mesh.bounds = PolyMesh::bounds_for_vertices(&mesh.vertices);
     mesh
 }
 
@@ -227,9 +276,13 @@ mod tests {
             vec![[0, 1, 2]],
         );
         let outside_ray = Ray::new(Vec3::new(0.8, 0.8, 1.0), Vec3::NEG_Z);
+        let outside_bounds_ray = Ray::new(Vec3::new(2.0, 2.0, 1.0), Vec3::NEG_Z);
         let center_ray = Ray::new(Vec3::new(0.25, 0.25, 1.0), Vec3::NEG_Z);
 
         assert!(mesh.hit(&outside_ray, 0.001, f32::INFINITY).is_none());
+        assert!(mesh
+            .hit(&outside_bounds_ray, 0.001, f32::INFINITY)
+            .is_none());
         assert!(mesh.hit(&center_ray, 1.1, f32::INFINITY).is_none());
         assert!(mesh.hit(&center_ray, 0.001, 0.9).is_none());
     }

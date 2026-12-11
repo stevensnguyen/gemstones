@@ -15,7 +15,7 @@ pub struct Material {
 }
 
 pub const GEMSTONE_EMERALD: Material = Material {
-    diffuse: Vec3::new(0.075, 0.612, 0.075),
+    diffuse: Vec3::new(0.025, 0.12, 0.035),
     specular: 0.9,
     shininess: 100.0,
     emission: Vec3::ZERO,
@@ -27,7 +27,7 @@ pub const GEMSTONE_EMERALD: Material = Material {
 };
 
 pub const GEMSTONE_DIAMOND: Material = Material {
-    diffuse: Vec3::new(0.8, 0.8, 0.8),
+    diffuse: Vec3::splat(0.04),
     specular: 1.0,
     shininess: 200.0,
     emission: Vec3::ZERO,
@@ -39,7 +39,7 @@ pub const GEMSTONE_DIAMOND: Material = Material {
 };
 
 pub const GEMSTONE_CARBOCHON: Material = Material {
-    diffuse: Vec3::new(0.8, 0.8, 0.8),
+    diffuse: Vec3::splat(0.04),
     specular: 0.5,
     shininess: 10.0,
     emission: Vec3::ZERO,
@@ -142,9 +142,11 @@ impl Material {
                 scene.shadow_transmittance(&shadow_ray, (t_light - 0.001).max(0.0));
             let h = (v + l).normalize_or_zero(); // half vector between l and v
             let clamp_nl = n.dot(l).max(0.0); // clamps max(0, n dot l)
-            let diffuse = k * 0.7 * clamp_nl; // k subscript d * I * max(0, n dot l);;
+            let sample_weight = 1.0 / lights.len() as f32;
+            let diffuse = k * 0.75 * sample_weight * clamp_nl; // k subscript d * I * max(0, n dot l);;
             let clamp_nh = n.dot(h).max(0.0); // clamps max(0, n dot h)
-            let specular = self.specular * 0.7 * clamp_nh.powf(self.shininess); // k subscript s * I * max(0, n dot h)^shininess
+            let specular =
+                self.specular * 0.75 * sample_weight * clamp_nh.powf(self.shininess); // k subscript s * I * max(0, n dot h)^shininess
             visible += shadow_transmittance * (diffuse + Vec3::splat(specular));
             let color = ambient + visible; // L = ambient + diffuse + specular or ambient + 0 if in shadow
         }

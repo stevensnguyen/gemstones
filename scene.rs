@@ -117,7 +117,15 @@ impl Scene {
             return Vec3::ZERO;
         }
         let Some(hit) = self.hit(ray, EPS, f32::INFINITY) else {
-            return Vec3::ZERO;
+            let direction = ray.direction().normalize();
+            let horizon = Vec3::splat(0.72);
+            let sky = Vec3::splat(0.025);
+            let ground = Vec3::splat(0.08);
+            return if direction.y >= 0.0 {
+                horizon.lerp(sky, direction.y.clamp(0.0, 1.0))
+            } else {
+                horizon.lerp(ground, -direction.y.clamp(-1.0, 0.0))
+            };
         };
         let (p, n, d) = (hit.point, hit.normal, ray.direction().normalize());
         let Some(m) = hit.material else {

@@ -16,7 +16,7 @@ fn main() {
     let width = 1024;
     let height = 768;
     let target = vec3(1.5, 0.0, 0.0);
-    let camera_origin = vec3(1.5, 1.0, -7.0);
+    let camera_origin = vec3(1.5, 1.0, -5.0);
     let camera = camera::Camera::new(
         camera_origin,
         target,

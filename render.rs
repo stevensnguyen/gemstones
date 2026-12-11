@@ -6,7 +6,10 @@ use glam::Vec3;
 pub fn render(camera: &Camera, scene: &Scene, width: u32, height: u32) -> Film {
     let mut film = Film::new(width, height);
     let lights = [
-        Vec3::new(0.0, 7.0, -6.0),
+        Vec3::new(3.5, 3.5, -3.5),
+        Vec3::new(4.5, 3.5, -3.5),
+        Vec3::new(3.5, 3.5, -2.5),
+        Vec3::new(4.5, 3.5, -2.5),
     ];
     for y in 0..height {
         for x in 0..width {
